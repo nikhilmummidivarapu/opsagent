@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpsAgent - Auditable AI agent for back-office work</title>
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%234338ca'/><text x='50' y='68' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>O</text></svg>">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div>
+      <div class="brand">OpsAgent <span>v1.0</span></div>
+      <p class="tagline">Auditable AI agent for back-office work</p>
+    </div>
+    <nav id="nav">
+      <a href="#/overview" data-view="overview">Overview</a>
+      <a href="#/runs" data-view="runs">Runs</a>
+      <a href="#/approvals" data-view="approvals">Approvals</a>
+      <a href="#/evals" data-view="evals">Evaluations</a>
+      <a href="#/data" data-view="data">Data and audit</a>
+    </nav>
+    <div class="sidebar-footer">
+      <a href="/admin" target="_blank" rel="noopener">Legacy admin</a>
+      <a href="/docs" target="_blank" rel="noopener">API docs</a>
+      <a href="/api/stats" target="_blank" rel="noopener">Stats JSON</a>
+      <div class="sidebar-note">Money actions need a recorded approval. Every tool call is audited.</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">Overview</h1>
+        <p id="page-sub">A support agent that reads tickets, applies the refund policy and asks a person before money moves.</p>
+      </div>
+      <div class="toolbar">
+        <span id="mode-badge" class="badge neutral">mode: ...</span>
+        <a class="btn" href="/admin" target="_blank" rel="noopener">Open legacy app</a>
+      </div>
+    </header>
+    <section id="view" class="view">
+      <div class="loading">Loading...</div>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
