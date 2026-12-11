@@ -134,6 +134,20 @@ The stub proves the wire format, the routing branch, the cost math and the eval
 wiring. It does **not** prove model quality: the stub answers with the local
 rules, so its 100% says nothing about a real model. For that, use a real key.
 
+### Test suite
+
+The pytest suite keeps the guards in the repo. It uses a throwaway database, so it
+never touches `data/opsagent.db`.
+
+```bash
+py -m pip install -r requirements-dev.txt
+py -m pytest
+```
+
+It covers the refund policy limits, the approval rules (same run, single use, one
+refund per invoice), the pause and resume path, the guard rails, model output checks,
+the HTTP pages and escaping, and one full eval run.
+
 Three cases were added after a first pass and they found real defects:
 
 - "**No refund needed**, thanks" (a thank-you) made the agent try a refund. Fixed with
@@ -171,6 +185,7 @@ opsagent/
   mcp_server.py          MCP server over stdio (dependency-free)
   stub_openai.py         local stand-in for the chat API (tests only)
   test_openai_mode.py    tests the OpenAI planner path against the stub
+  tests/                 pytest suite (throwaway database)
   app/
     config.py            policy limits, model routing, guard rail limits
     db.py                SQLite helpers, per-context database override
@@ -222,6 +237,13 @@ opsagent/
 ```bash
 py -m pip install -r requirements.txt
 py run.py
+```
+
+Run the test suite:
+
+```bash
+py -m pip install -r requirements-dev.txt
+py -m pytest
 ```
 
 Test the model path with no key:
