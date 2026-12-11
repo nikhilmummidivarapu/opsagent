@@ -72,7 +72,11 @@ a:hover { text-decoration: underline; }
 /* Main */
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
+.topbar > div { min-width: 0; }
+.topbar h1, .topbar p { overflow-wrap: anywhere; }
+
 .topbar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -87,7 +91,8 @@ a:hover { text-decoration: underline; }
 .view { padding: 22px 26px 60px; max-width: 1240px; width: 100%; }
 
 /* Cards */
-.grid { display: grid; gap: 14px; }
+.grid { display: grid; gap: 14px; min-width: 0; }
+.grid > * { min-width: 0; }
 .grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -114,6 +119,7 @@ a:hover { text-decoration: underline; }
 
 /* Table */
 table { width: 100%; border-collapse: collapse; }
+.table-scroll { overflow-x: auto; max-width: 100%; }
 table.list { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 table.list th, table.list td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 table.list th { background: #fafbfc; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); font-weight: 600; }
@@ -145,6 +151,7 @@ table.list tr.click:hover td { background: #fafbff; cursor: pointer; }
 
 /* Buttons */
 button, .btn {
+  white-space: nowrap;
   font: inherit;
   font-size: 13px;
   font-weight: 600;

@@ -557,10 +557,15 @@ def decide_approval(run_id: str, decision: str, decided_by: str, note: str = "")
     if run["status"] != "awaiting_approval":
         raise ValueError(f"Run status is '{run['status']}', not awaiting approval.")
 
-    db.execute(
-        "UPDATE approval SET status = ?, decided_by = ?, note = ?, decided_at = ? WHERE id = ?",
+    # Only a still-pending approval can be decided. The conditional update
+    # closes the race between two reviewers who click at the same time.
+    changed = db.execute(
+        "UPDATE approval SET status = ?, decided_by = ?, note = ?, decided_at = ?"
+        " WHERE id = ? AND status = 'pending'",
         (decision, decided_by, note, now_iso(), approval["id"]),
     )
+    if not changed:
+        raise ValueError("This approval was already decided by someone else.")
     state = _load_state(run_id)
     state["calls"] = {}
     if decision == "approved":

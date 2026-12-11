@@ -57,7 +57,9 @@ the process, start again: the run continues from the same node. That is why the
 approval step works across a restart.
 
 **Guard rails are in code.** Step limit, cost cap, and a repeat-call detector that
-stops a loop.
+stops a loop. The refund also needs an approval that belongs to the same run, and the
+approval is spent with one conditional database write, so two clicks cannot both use it.
+A unique index allows only one live refund per invoice.
 
 ---
 
@@ -68,7 +70,7 @@ stops a loop.
 | `get_ticket` | Read the ticket, customer, linked invoices | Read only |
 | `get_invoice` | Find the invoice by order ref or ticket link | Never falls back to another order when a bad ref is given |
 | `check_refund_policy` | Apply the refund rules | Deterministic, no model |
-| `create_refund` | Create the refund | Needs an approved approval, blocks duplicates and over-amount |
+| `create_refund` | Create the refund | Needs an approved approval from the same run; blocks duplicates and over-amount |
 | `update_ticket_status` | Set the ticket status | Fixed status list |
 | `send_reply` | Send the customer reply | Length limit |
 
@@ -154,6 +156,9 @@ Three cases were added after a first pass and they found real defects:
 - `auto`: openai when `OPENAI_API_KEY` is set, else heuristic.
 - If the API call fails, the planner falls back to local rules and marks the step
   `degraded`, so a run never crashes on a provider outage.
+- The model answer is checked before use: an unknown intent becomes `other`, and the
+  confidence is clamped to 0 to 1. A model name with no listed price is priced like the
+  strong model, so the per-run cost cap still applies.
 
 ---
 

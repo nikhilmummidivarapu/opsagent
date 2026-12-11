@@ -167,6 +167,10 @@ CREATE TABLE IF NOT EXISTS eval_result (
   note              TEXT
 );
 
+-- One live refund per invoice, enforced by the database as well as the tool.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_refund_live_invoice
+  ON refund(invoice_id) WHERE status IN ('created','approved');
+
 CREATE INDEX IF NOT EXISTS idx_run_created ON run(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_step_run ON run_step(run_id, seq);
 CREATE INDEX IF NOT EXISTS idx_audit_run ON audit_log(run_id);

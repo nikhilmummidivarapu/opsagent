@@ -65,6 +65,8 @@ MODEL_PRICES = {
     "gpt-4o-mini": (0.15, 0.60),
     "gpt-4o": (2.50, 10.00),
 }
+# An unknown model name is priced like the strong model, so the cost cap works.
+FALLBACK_MODEL_PRICE = (2.50, 10.00)
 USD_TO_INR = 88.0
 # A plan below this confidence is re-done on the strong model (routing).
 CONFIDENCE_FLOOR = 0.60

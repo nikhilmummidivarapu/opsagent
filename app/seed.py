@@ -10,7 +10,6 @@ Run:  py -m app.seed
 from __future__ import annotations
 
 import json
-import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -18,7 +17,6 @@ from . import config, db
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 SEED = 20261210
-rng = random.Random(SEED)
 
 CUSTOMER_NAMES = [
     "Aarav Sharma", "Diya Patel", "Kabir Nair", "Meera Iyer", "Rohan Gupta",

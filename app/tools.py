@@ -70,6 +70,8 @@ def get_ticket(args: dict) -> dict:
     if not ticket:
         raise ToolError(f"Ticket {ticket_id} does not exist.")
     customer = db.q1("SELECT * FROM customer WHERE id = ?", (ticket["customer_id"],))
+    if not customer:
+        raise ToolError(f"Customer record for ticket {ticket_id} is missing.")
     links = db.q(
         "SELECT i.id, i.order_ref, i.category, i.amount_paise, i.delivered_at"
         " FROM invoice i JOIN ticket_invoice ti ON ti.invoice_id = i.id"
@@ -216,6 +218,12 @@ def create_refund(args: dict) -> dict:
     if not isinstance(approval_id, str) or not approval_id.strip():
         raise ToolError("approval_id is required: money actions need a recorded human approval.")
 
+    # Money actions belong to one run. Without a run the approval cannot be
+    # tied to a decision, so the call is refused rather than trusted.
+    run_id = args.get("_run_id")
+    if not isinstance(run_id, str) or not run_id.strip():
+        raise ToolError("create_refund must be called by an agent run: run context is required.")
+
     invoice = db.q1("SELECT * FROM invoice WHERE id = ?", (invoice_id,))
     if not invoice:
         raise ToolError(f"Invoice {invoice_id} does not exist.")
@@ -237,8 +245,17 @@ def create_refund(args: dict) -> dict:
         raise ToolError("Approval record not found.")
     if approval["status"] != "approved":
         raise ToolError("Approval is not in the 'approved' state.")
-    if approval["run_id"] != args.get("_run_id") and args.get("_run_id"):
+    if approval["run_id"] != run_id:
         raise ToolError("Approval belongs to a different run.")
+
+    # Claim the approval in one conditional write, so two concurrent calls
+    # cannot both spend the same approval record.
+    claimed = db.execute(
+        "UPDATE approval SET status = 'used', decided_at = ? WHERE id = ? AND status = 'approved'",
+        (now_iso(), approval_id),
+    )
+    if not claimed:
+        raise ToolError("Approval was already used by another call.")
 
     refund_id = "RFD-" + uuid.uuid4().hex[:10].upper()
     db.execute(
@@ -247,7 +264,7 @@ def create_refund(args: dict) -> dict:
         (
             refund_id,
             invoice_id,
-            args.get("_run_id"),
+            run_id,
             amount,
             reason,
             "created",
@@ -256,10 +273,6 @@ def create_refund(args: dict) -> dict:
         ),
     )
     db.execute("UPDATE invoice SET status = 'refunded' WHERE id = ?", (invoice_id,))
-    db.execute(
-        "UPDATE approval SET status = 'used', decided_at = ? WHERE id = ?",
-        (now_iso(), approval_id),
-    )
     return {
         "refund_id": refund_id,
         "invoice_id": invoice_id,
@@ -343,7 +356,7 @@ TOOL_SPECS = [
     },
     {
         "name": "create_refund",
-        "description": "Create a refund. Needs an approved approval_id; money never moves without one.",
+        "description": "Create a refund. Needs an approved approval_id from the same agent run; money never moves without one.",
         "inputSchema": {
             "type": "object",
             "properties": {

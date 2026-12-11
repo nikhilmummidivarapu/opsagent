@@ -101,7 +101,7 @@ async function startRun(ticketId) {
 }
 
 async function sendDecision(runId, decision) {
-  const noteEl = document.getElementById('approval-note');
+  const noteEl = document.getElementById('approval-note-' + runId);
   const note = noteEl ? noteEl.value : '';
   const by = 'you (dashboard)';
   try {
@@ -176,7 +176,7 @@ async function overviewView() {
       : '') +
     '<div class="section"><div class="section-head"><h2>Start a run</h2><span class="muted">The agent reads the ticket, finds the invoice and applies the policy.</span></div>' +
     '<div class="card"><div class="toolbar">' +
-    '<select id="ticket-select" style="min-width:380px;max-width:100%">' + ticketOptions + '</select>' +
+    '<select id="ticket-select" aria-label="Ticket to run the agent on" style="width:380px;max-width:100%">' + ticketOptions + '</select>' +
     '<button class="primary" onclick="startRun(document.getElementById(\'ticket-select\').value)">Run agent</button>' +
     '<a class="btn" href="#/data">See all tickets</a></div>' +
     '<p class="hint" style="margin-top:10px">Try TK-1001 (high value, needs approval), TK-1003 (late report), TK-1006 (no order number).</p></div></div>' +
@@ -260,7 +260,7 @@ async function runDetailView(runId) {
       ? '<div class="banner amber"><strong>This run is paused for a human decision</strong>' +
         esc(run.decision_note || '') +
         '<div class="toolbar" style="margin-top:10px">' +
-        '<input id="approval-note" placeholder="Note (optional)" style="min-width:260px">' +
+        '<input id="approval-note-' + esc(run.id) + '" aria-label="Approval note" placeholder="Note (optional)" style="min-width:260px">' +
         '<button class="approve" onclick="sendDecision(\'' + esc(run.id) + '\', \'approved\')">Approve refund</button>' +
         '<button class="reject" onclick="sendDecision(\'' + esc(run.id) + '\', \'rejected\')">Reject and escalate</button>' +
         '</div></div>'
@@ -360,7 +360,8 @@ async function runDetailView(runId) {
 }
 
 async function approvalsView() {
-  const rows = await api('/api/approvals');
+  const [rows, stats] = await Promise.all([api('/api/approvals'), api('/api/stats')]);
+  const limit = stats.auto_limit_paise || 250000;
   const pending = rows.filter((r) => r.status === 'pending');
   const cards = pending.length
     ? pending
@@ -371,7 +372,7 @@ async function approvalsView() {
             '<div><b>' + esc(a.ticket_id) + '</b> <span class="muted">' + esc(a.subject) + '</span></div>' +
             badge('pending', 'amber') + '</div>' +
             '<p class="small muted" style="margin:6px 0">' + esc(a.customer_name) + ' - ' + esc(a.decision_note || '') + '</p>' +
-            '<div class="toolbar"><input id="approval-note" placeholder="Note (optional)" style="min-width:240px">' +
+            '<div class="toolbar"><input id="approval-note-' + esc(a.run_id) + '" aria-label="Approval note" placeholder="Note (optional)" style="min-width:240px">' +
             '<button class="approve" onclick="sendDecision(\'' + esc(a.run_id) + '\', \'approved\')">Approve</button>' +
             '<button class="reject" onclick="sendDecision(\'' + esc(a.run_id) + '\', \'rejected\')">Reject</button>' +
             '<a class="btn" href="#/runs/' + esc(a.run_id) + '">Open run</a></div></div>'
@@ -395,7 +396,7 @@ async function approvalsView() {
   return {
     html:
       '<div class="grid cols-2"><div><div class="card"><h2>Waiting for a person</h2>' +
-      '<p class="hint">Money actions above ' + inr(250000) + ' stop here. Below the limit the policy approves automatically and the run continues.</p>' +
+      '<p class="hint">Money actions above ' + inr(limit) + ' stop here. Below the limit the policy approves automatically and the run continues.</p>' +
       '<div style="margin-top:12px">' + cards + '</div></div></div>' +
       '<div class="card"><h2>Why a human is in the loop</h2>' +
       '<p class="small muted">The create_refund tool refuses any call that has no approved approval record. So a bad plan cannot move money, even if the model goes wrong.</p>' +
@@ -546,6 +547,16 @@ async function dataView() {
 
 /* ---------- router ---------- */
 
+let modePromise = null;
+function appMode() {
+  if (!modePromise) {
+    modePromise = api('/api/stats')
+      .then((stats) => stats.mode)
+      .catch(() => null);
+  }
+  return modePromise;
+}
+
 const ROUTES = {
   overview: overviewView,
   runs: runsView,
@@ -572,12 +583,21 @@ async function render() {
         : (ROUTES[name] || overviewView)();
     const resolved = await result;
     viewEl.innerHTML = resolved.html;
+    // Wide tables scroll inside their card on small screens, not the page.
+    viewEl.querySelectorAll('table.list').forEach((table) => {
+      if (table.parentElement && table.parentElement.classList.contains('table-scroll')) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'table-scroll';
+      table.parentNode.insertBefore(wrap, table);
+      wrap.appendChild(table);
+    });
     document.getElementById('page-title').textContent = resolved.title;
     document.getElementById('page-sub').textContent = resolved.sub || '';
-    if (resolved.mode) {
+    const mode = resolved.mode || (await appMode());
+    if (mode) {
       const badgeEl = document.getElementById('mode-badge');
-      badgeEl.textContent = 'mode: ' + resolved.mode;
-      badgeEl.className = 'badge ' + (resolved.mode === 'openai' ? 'indigo' : 'neutral');
+      badgeEl.textContent = 'mode: ' + mode;
+      badgeEl.className = 'badge ' + (mode === 'openai' ? 'indigo' : 'neutral');
     }
   } catch (error) {
     viewEl.innerHTML = '<div class="error"><b>Could not load this view.</b><br>' + esc(error.message) + '</div>';

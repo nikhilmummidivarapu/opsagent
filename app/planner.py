@@ -56,6 +56,8 @@ NEGATIONS = (
     "no refund needed",
 )
 
+INTENTS = {"refund_request", "replacement_request", "question", "other"}
+
 REF_PATTERNS = (
     re.compile(r"\b(?:ord|order|inv|invoice|bill)\s*(?:number|no\.?|id)?\s*[-:#]?\s*(\d{3,6})\b", re.I),
     re.compile(r"#\s*(\d{3,6})\b"),
@@ -118,7 +120,8 @@ def plan_heuristic(ticket: dict) -> dict:
 
 
 def _price(model: str, tokens_in: int, tokens_out: int) -> int:
-    price_in, price_out = config.MODEL_PRICES.get(model, (0.0, 0.0))
+    # An unknown model name must not cost 0, or the per-run cost cap is defeated.
+    price_in, price_out = config.MODEL_PRICES.get(model, config.FALLBACK_MODEL_PRICE)
     usd = (tokens_in / 1_000_000) * price_in + (tokens_out / 1_000_000) * price_out
     return int(round(usd * config.USD_TO_INR * 100))
 
@@ -126,10 +129,12 @@ def _price(model: str, tokens_in: int, tokens_out: int) -> int:
 def _call_openai(ticket: dict, model: str) -> dict:
     system = (
         "You classify one customer support ticket. Reply with JSON only, no prose.\n"
-        'Schema: {"intent": "refund_request" | "question" | "other", '
+        'Schema: {"intent": "refund_request" | "replacement_request" | "question" | "other", '
         '"order_ref": string | null, "confidence": number between 0 and 1, "reason": string}\n'
-        "intent is refund_request only when the customer asks for money back, a refund, "
-        "a replacement, or reports a broken or missing delivery."
+        "Use refund_request only when the customer asks for money back or a refund, or reports "
+        "a broken or missing delivery. Use replacement_request when the customer asks for a "
+        "replacement or a new item instead of money. Use question for a status or tracking "
+        "question, and other for anything else."
     )
     user = f"Subject: {ticket.get('subject','')}\nBody: {ticket.get('body','')}"
     body = json.dumps(
@@ -156,13 +161,28 @@ def _call_openai(ticket: dict, model: str) -> dict:
         payload = json.loads(response.read().decode("utf-8"))
     content = payload["choices"][0]["message"]["content"]
     parsed = json.loads(content)
+    if not isinstance(parsed, dict):
+        raise ValueError("model did not return a JSON object")
     usage = payload.get("usage", {})
     tokens_in = int(usage.get("prompt_tokens", 0))
     tokens_out = int(usage.get("completion_tokens", 0))
+
+    intent = str(parsed.get("intent", "")).strip().lower()
+    if intent not in INTENTS:
+        intent = "other"
+    try:
+        confidence = float(parsed.get("confidence", 0.5))
+    except (TypeError, ValueError):
+        confidence = 0.5
+    confidence = max(0.0, min(1.0, confidence))
+    order_ref = parsed.get("order_ref")
+    if order_ref is not None and not isinstance(order_ref, str):
+        order_ref = str(order_ref)
+
     return {
-        "intent": parsed.get("intent", "other"),
-        "order_ref": parsed.get("order_ref"),
-        "confidence": float(parsed.get("confidence", 0.5)),
+        "intent": intent,
+        "order_ref": order_ref,
+        "confidence": confidence,
         "reason": str(parsed.get("reason", ""))[:240],
         "model": model,
         "tokens": tokens_in + tokens_out,
@@ -192,7 +212,7 @@ def plan(ticket: dict) -> dict:
         second["reason"] = f"routed to strong model (cheap confidence {first['confidence']}): {second['reason']}"
         second["routed_from"] = config.MODEL_CHEAP
         return second
-    except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError) as exc:
+    except (urllib.error.URLError, urllib.error.HTTPError, KeyError, ValueError, TypeError, OSError) as exc:
         fallback = plan_heuristic(ticket)
         fallback["reason"] = f"openai call failed ({exc}); used local rules"
         fallback["degraded"] = True

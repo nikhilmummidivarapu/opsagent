@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -16,19 +17,15 @@ from .evals import runner as evals
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 
-app = FastAPI(title=config.APP_TITLE, version=__version__)
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-
-
-# --------------------------------------------------------------------------
-# Startup
-# --------------------------------------------------------------------------
-
-
-@app.on_event("startup")
-def _startup() -> None:
+@asynccontextmanager
+async def lifespan(_: FastAPI):
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     seed.ensure_seeded()
+    yield
+
+
+app = FastAPI(title=config.APP_TITLE, version=__version__, lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 # --------------------------------------------------------------------------
@@ -252,6 +249,7 @@ def stats() -> dict:
     latest = evals.latest_eval()
     return {
         "mode": planner.resolve_mode(),
+        "auto_limit_paise": config.REFUND_POLICY["auto_refund_max_paise"],
         "tickets": {"total": tickets["total"], "by_status": by_status},
         "runs": {
             "total": runs.get("total") or 0,
